@@ -1,0 +1,32 @@
+# Docs folder
+docs/
+
+# Build results
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.log
+
+# .NET
+*.dll
+*.exe
+*.pdb
+
+# Visual Studio
+.vs/
+*.sln.DotSettings.user
+
+# Database
+*.mdf
+*.ldf
+
+# Sensitive files
+appsettings.json
+appsettings.Development.json
+appsettings.Production.json
+
+# Other
+*.tmp
+*.temp

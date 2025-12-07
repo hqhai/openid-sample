@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Google OAuth2</title>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 { color: #333; margin-bottom: 20px; }
+        .step {
+            background: #f8f9fa;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border-left: 4px solid #4285f4;
+        }
+        .step h3 { margin: 0 0 10px 0; color: #4285f4; }
+        input[type="text"] {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        button {
+            background: #4285f4;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px 10px 0;
+        }
+        button:hover { background: #3367d6; }
+        button.secondary {
+            background: #34a853;
+        }
+        button.secondary:hover { background: #2d8e47; }
+        .result {
+            background: #e8f5e9;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 20px;
+            white-space: pre-wrap;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .error {
+            background: #ffebee;
+            color: #c62828;
+        }
+        .warning {
+            background: #fff3e0;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+            border-left: 4px solid #ff9800;
+        }
+        #google-signin-btn {
+            margin: 20px 0;
+        }
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        .user-info img {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 Test Google OAuth2</h1>
+
+        <div class="warning">
+            <strong>⚠️ Trước khi test:</strong><br>
+            1. Tạo Google OAuth credentials tại <a href="https://console.cloud.google.com/apis/credentials" target="_blank">Google Cloud Console</a><br>
+            2. Cập nhật Client ID bên dưới<br>
+            3. Thêm <code>http://localhost</code> vào Authorized JavaScript origins
+        </div>
+
+        <div class="step">
+            <h3>Bước 1: Nhập Google Client ID</h3>
+            <input type="text" id="clientId" placeholder="123456789-xxxxxxxxxx.apps.googleusercontent.com"
+                   value="825639693782-d3ldja7k9klbtdmgjnm2nj2ic7ns6j8d.apps.googleusercontent.com">
+            <button onclick="initGoogle()">Khởi tạo Google Sign-In</button>
+        </div>
+
+        <div class="step">
+            <h3>Bước 2: Đăng nhập với Google</h3>
+            <div id="google-signin-btn">
+                <p style="color: #666;">Vui lòng nhập Client ID và click "Khởi tạo" trước</p>
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 3: Gửi ID Token đến Backend</h3>
+            <p>API URL: <code id="apiUrl">http://localhost:5000/api/auth/google</code></p>
+            <button class="secondary" onclick="sendToBackend()" id="sendBtn" disabled>
+                Gửi đến Backend
+            </button>
+        </div>
+
+        <div id="userInfo" style="display: none;">
+            <h3>👤 Thông tin User (từ Backend)</h3>
+            <div class="user-info">
+                <img id="userAvatar" src="" alt="avatar">
+                <div>
+                    <strong id="userName"></strong><br>
+                    <span id="userEmail"></span><br>
+                    <small>Role: <span id="userRole"></span> | Provider: <span id="userProvider"></span></small>
+                </div>
+            </div>
+        </div>
+
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script>
+        let idToken = null;
+        let accessToken = null;
+
+        function log(message, isError = false) {
+            const result = document.getElementById('result');
+            result.style.display = 'block';
+            result.className = 'result' + (isError ? ' error' : '');
+            result.textContent = typeof message === 'object'
+                ? JSON.stringify(message, null, 2)
+                : message;
+        }
+
+        function initGoogle() {
+            const clientId = document.getElementById('clientId').value.trim();
+            if (!clientId) {
+                log('Vui lòng nhập Google Client ID!', true);
+                return;
+            }
+
+            // Clear previous button
+            document.getElementById('google-signin-btn').innerHTML = '';
+
+            // Initialize Google Sign-In
+            google.accounts.id.initialize({
+                client_id: clientId,
+                callback: handleGoogleCallback,
+                auto_select: false
+            });
+
+            // Render button
+            google.accounts.id.renderButton(
+                document.getElementById('google-signin-btn'),
+                {
+                    theme: 'outline',
+                    size: 'large',
+                    text: 'signin_with',
+                    width: 250
+                }
+            );
+
+            log('✅ Google Sign-In đã được khởi tạo. Click nút "Sign in with Google" để đăng nhập.');
+        }
+
+        function handleGoogleCallback(response) {
+            idToken = response.credential;
+
+            // Decode JWT to show info (chỉ decode, không verify - việc verify do backend làm)
+            const payload = JSON.parse(atob(idToken.split('.')[1]));
+
+            log({
+                message: '✅ Đăng nhập Google thành công!',
+                email: payload.email,
+                name: payload.name,
+                picture: payload.picture,
+                idToken: idToken.substring(0, 50) + '...'
+            });
+
+            document.getElementById('sendBtn').disabled = false;
+        }
+
+        async function sendToBackend() {
+            if (!idToken) {
+                log('Chưa có ID Token. Vui lòng đăng nhập Google trước!', true);
+                return;
+            }
+
+            try {
+                log('⏳ Đang gửi đến backend...');
+
+                const response = await fetch('http://localhost:5000/api/auth/google', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    credentials: 'include', // Quan trọng: để nhận cookie
+                    body: JSON.stringify({ idToken: idToken })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    accessToken = data.accessToken;
+
+                    // Hiển thị user info
+                    document.getElementById('userInfo').style.display = 'block';
+                    document.getElementById('userAvatar').src = data.user.avatarUrl || 'https://via.placeholder.com/50';
+                    document.getElementById('userName').textContent = data.user.fullName;
+                    document.getElementById('userEmail').textContent = data.user.email;
+                    document.getElementById('userRole').textContent = data.user.role;
+                    document.getElementById('userProvider').textContent = data.user.provider;
+
+                    log({
+                        message: '✅ Backend xác thực thành công!',
+                        user: data.user,
+                        accessToken: data.accessToken.substring(0, 50) + '...',
+                        expiresAt: data.expiresAt,
+                        note: 'Refresh token đã được lưu trong HttpOnly Cookie'
+                    });
+                } else {
+                    log({
+                        error: data.error || 'Unknown error',
+                        status: response.status
+                    }, true);
+                }
+            } catch (error) {
+                log({
+                    error: 'Không thể kết nối đến backend',
+                    message: error.message,
+                    hint: 'Đảm bảo API đang chạy tại http://localhost:5000'
+                }, true);
+            }
+        }
+    </script>
+</body>
+</html>
